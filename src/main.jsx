@@ -8,6 +8,7 @@ import SupportContentManager from './SupportContentManager.jsx';
 import PaymentMethodsManager from './PaymentMethodsManager.jsx';
 import { customerOrderPaymentLabel, orderNeedsPaymentProof } from './paymentMethods.js';
 import { ORDER_STATUS_OPTIONS, orderUpdatePayload } from './orderFulfillment.js';
+import { attachCatalogEvents } from './catalogEvents.js';
 
 const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const EXPECTED_SITE_ORIGIN = import.meta.env.VITE_EXPECTED_SITE_ORIGIN || '';
@@ -111,6 +112,7 @@ function App(){
   useEffect(()=>()=>{if(noticeTimer.current)window.clearTimeout(noticeTimer.current)},[]);
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('yomart_admin_theme',theme)},[theme]);
   useEffect(()=>{if(!token){setUser(null);setAuthLoading(false);return}let live=true;request('/admin-users/profile',{token}).then(r=>{if(live)setUser(r.data)}).catch(()=>{if(live){sessionStorage.removeItem('yomart_admin_token');setToken('')}}).finally(()=>live&&setAuthLoading(false));return()=>{live=false}},[token]);
+  useEffect(()=>token?attachCatalogEvents({api:API,onChange:()=>setRefresh(value=>value+1)}):undefined,[token]);
   const logout=()=>{sessionStorage.removeItem('yomart_admin_token');setToken('');setUser(null)};
   if(authLoading)return <div className="boot"><img className="brand-logo" src="/yomart_gold_mark.png" alt="YoMart"/><span className="spinner"/>Checking admin session…</div>;
   if(!token||!user)return <Login onLogin={(t,u)=>{sessionStorage.setItem('yomart_admin_token',t);setToken(t);setUser(u)}}/>;
