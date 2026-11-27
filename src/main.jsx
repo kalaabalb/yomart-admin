@@ -9,6 +9,7 @@ import PaymentMethodsManager from './PaymentMethodsManager.jsx';
 import { customerOrderPaymentLabel, orderNeedsPaymentProof } from './paymentMethods.js';
 import { ORDER_STATUS_OPTIONS, orderUpdatePayload } from './orderFulfillment.js';
 import { attachCatalogEvents } from './catalogEvents.js';
+import { storeConnectionStatus } from './operationalStatus.js';
 
 const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const EXPECTED_SITE_ORIGIN = import.meta.env.VITE_EXPECTED_SITE_ORIGIN || '';
@@ -106,29 +107,31 @@ function App(){
   const [token,setToken]=useState(()=>sessionStorage.getItem('yomart_admin_token')||'');
   const [user,setUser]=useState(null); const [authLoading,setAuthLoading]=useState(Boolean(token));
   const [page,setPage]=useState('dashboard'); const [theme,setTheme]=useState(()=>localStorage.getItem('yomart_admin_theme')||'dark');
-  const [menuOpen,setMenuOpen]=useState(false); const [notice,setNotice]=useState(null); const [refresh,setRefresh]=useState(0);
+  const [menuOpen,setMenuOpen]=useState(false); const [notice,setNotice]=useState(null); const [refresh,setRefresh]=useState(0); const [apiState,setApiState]=useState('checking'); const [apiRefresh,setApiRefresh]=useState(0);
   const noticeTimer=useRef(null);
   const showNotice=(text,type='success')=>{if(noticeTimer.current)window.clearTimeout(noticeTimer.current);setNotice({text,type});noticeTimer.current=window.setTimeout(()=>setNotice(null),4200)};
   useEffect(()=>()=>{if(noticeTimer.current)window.clearTimeout(noticeTimer.current)},[]);
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('yomart_admin_theme',theme)},[theme]);
   useEffect(()=>{if(!token){setUser(null);setAuthLoading(false);return}let live=true;request('/admin-users/profile',{token}).then(r=>{if(live)setUser(r.data)}).catch(()=>{if(live){sessionStorage.removeItem('yomart_admin_token');setToken('')}}).finally(()=>live&&setAuthLoading(false));return()=>{live=false}},[token]);
   useEffect(()=>token?attachCatalogEvents({api:API,onChange:()=>setRefresh(value=>value+1)}):undefined,[token]);
+  useEffect(()=>{if(!token){setApiState('checking');return}let live=true;request('/health',{token}).then(r=>live&&setApiState(r.data?.database==='connected'?'online':'warning')).catch(()=>live&&setApiState('offline'));return()=>{live=false}},[token,apiRefresh]);
   const logout=()=>{sessionStorage.removeItem('yomart_admin_token');setToken('');setUser(null)};
   if(authLoading)return <div className="boot"><img className="brand-logo" src="/yomart_gold_mark.png" alt="YoMart"/><span className="spinner"/>Checking admin session…</div>;
   if(!token||!user)return <Login onLogin={(t,u)=>{sessionStorage.setItem('yomart_admin_token',t);setToken(t);setUser(u)}}/>;
   const allowed=NAV.filter(item=>(!item.superOnly||user.clearanceLevel==='super_admin')&&(!item.adminOnly||['admin','super_admin'].includes(user.clearanceLevel))&&!(item.id==='orders'&&user.clearanceLevel==='moderator'));
   const current=allowed.find(n=>n.id===page)||allowed[0];
   const activePage=current.id;
+  const connectionStatus=storeConnectionStatus(apiState);
   return <div className="app-shell" data-theme={theme}>
     <aside className={`sidebar ${menuOpen?'open':''}`}>
       <div className="brand"><img className="brand-logo" src="/yomart_gold_mark.png" alt="YoMart"/><div><b>YoMart</b><small>ADMIN CONSOLE</small></div><button className="icon-button mobile-close" onClick={()=>setMenuOpen(false)}><X size={18}/></button></div>
-      <div className="workspace"><span className="workspace-dot"/><div><b>YoMart store</b><small>Admin workspace</small></div></div>
+      <div className="workspace"><span className={`workspace-dot connection-dot-${connectionStatus.tone}`} aria-hidden="true"/><div><b>YoMart store</b><small>Store management</small></div></div>
       <div className="nav-caption">WORKSPACE</div><nav className="nav-list">{allowed.map(item=>{const Icon=item.icon;return <button key={item.id} className={`nav-item ${activePage===item.id?'active':''}`} onClick={()=>{setPage(item.id);setMenuOpen(false)}}><Icon size={18}/><span>{item.label}</span>{item.id==='orders'&&<span className="nav-dot"/>}</button>})}</nav>
       <div className="sidebar-bottom"><div className="profile-mini"><div className="avatar">{(user.name||user.username||'A').slice(0,1).toUpperCase()}</div><div className="profile-copy"><b>{user.name||user.username}</b><small>{label(user.clearanceLevel||'admin')}</small></div><button className="icon-button" title="Sign out" onClick={logout}><LogOut size={16}/></button></div></div>
     </aside>
     {menuOpen&&<button className="mobile-scrim" aria-label="Close menu" onClick={()=>setMenuOpen(false)}/>}
     <main className="main-area"><header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMenuOpen(true)}><Menu size={20}/></button><div className="top-actions"><button className="icon-button" title="Toggle theme" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><div className="top-avatar">{(user.name||user.username||'A').slice(0,1).toUpperCase()}</div></div></header>
-      <div className="content-wrap"><div className="page-heading"><div><h1>{current.id==='dashboard'?'Store overview':current.label}</h1><p>{pageDescription(activePage)}</p></div>{activePage==='dashboard'&&<div className="heading-actions"><button className="button secondary" onClick={()=>setRefresh(x=>x+1)}><RefreshCw size={15}/> Refresh</button></div>}</div>
+      <div className="content-wrap"><div className="page-heading"><div><h1>{current.id==='dashboard'?'Store overview':current.label}</h1><p>{pageDescription(activePage)}</p></div><div className="heading-actions"><span className={`last-sync connection-${connectionStatus.tone}`} role="status" aria-live="polite"><span aria-hidden="true"/>{connectionStatus.label}</span>{activePage==='dashboard'&&<button className="button secondary" onClick={()=>{setRefresh(x=>x+1);setApiRefresh(x=>x+1)}}><RefreshCw size={15}/> Refresh</button>}</div></div>
       {activePage==='dashboard'?(user.clearanceLevel==='moderator'?<ModeratorDashboard token={token} refresh={refresh} setPage={setPage}/>:<Dashboard token={token} refresh={refresh} setPage={setPage}/>):activePage==='settings'?<SettingsPage setPage={setPage}/>:activePage==='payment-methods'?<PaymentMethodsManager api={API} token={token} refresh={refresh} notify={showNotice}/>:activePage==='stories'?<StoryManager api={API} token={token} refresh={refresh} notify={showNotice}/>:activePage==='retailer-contacts'?<RetailerContactsManager api={API} token={token} refresh={refresh} notify={showNotice}/>:activePage==='support-content'?<SupportContentManager api={API} token={token} refresh={refresh} notify={showNotice}/>:<ResourcePage key={activePage} type={activePage} token={token} refresh={refresh} notify={showNotice} user={user}/>}
       </div><footer className="footer"><span>YoMart Admin</span><span>Store management</span></footer>
     </main>{notice&&<div className={`toast ${notice.type}`} role="status" aria-live="polite">{notice.type==='error'?<AlertCircle size={17}/>:notice.type==='info'?<Activity size={17}/>:<CheckCircle2 size={17}/>}<span>{notice.text}</span><button onClick={()=>setNotice(null)} aria-label="Dismiss message"><X size={15}/></button></div>}
