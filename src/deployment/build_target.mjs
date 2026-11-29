@@ -84,7 +84,16 @@ export function resolveAdminBuildTarget(env) {
     if (denied.has(api.origin)) throw new Error('A production API origin cannot be used for a staging admin build.');
   }
   if (buildEnv === 'production') {
-    const stagingOrigins = parseOrigins(env.YOMART_STAGING_API_ORIGINS, 'YOMART_STAGING_API_ORIGINS');
+    const noStagingApi = env.YOMART_NO_STAGING_API;
+    if (noStagingApi !== undefined && !['true', 'false'].includes(noStagingApi)) {
+      throw new Error('YOMART_NO_STAGING_API must be true or false when set.');
+    }
+    if (noStagingApi === 'true' && typeof env.YOMART_STAGING_API_ORIGINS === 'string' && env.YOMART_STAGING_API_ORIGINS.trim()) {
+      throw new Error('YOMART_NO_STAGING_API=true cannot be combined with staging API origins.');
+    }
+    const stagingOrigins = parseOrigins(env.YOMART_STAGING_API_ORIGINS, 'YOMART_STAGING_API_ORIGINS', {
+      allowExplicitEmpty: noStagingApi === 'true',
+    });
     if (stagingOrigins.has(api.origin)) throw new Error('A staging API origin cannot be used for a production admin build.');
   }
   if (buildEnv === 'staging') {
@@ -94,8 +103,20 @@ export function resolveAdminBuildTarget(env) {
     if (deniedSites.has(site.origin)) throw new Error('A production site origin cannot be used for a staging admin build.');
   }
   if (buildEnv === 'production') {
-    const stagingSites = parseOrigins(env.YOMART_STAGING_SITE_ORIGINS, 'YOMART_STAGING_SITE_ORIGINS');
+    const noStagingSite = env.YOMART_NO_STAGING_SITE;
+    if (noStagingSite !== undefined && !['true', 'false'].includes(noStagingSite)) {
+      throw new Error('YOMART_NO_STAGING_SITE must be true or false when set.');
+    }
+    if (noStagingSite === 'true' && typeof env.YOMART_STAGING_SITE_ORIGINS === 'string' && env.YOMART_STAGING_SITE_ORIGINS.trim()) {
+      throw new Error('YOMART_NO_STAGING_SITE=true cannot be combined with staging site origins.');
+    }
+    const stagingSites = parseOrigins(env.YOMART_STAGING_SITE_ORIGINS, 'YOMART_STAGING_SITE_ORIGINS', {
+      allowExplicitEmpty: noStagingSite === 'true',
+    });
     if (stagingSites.has(site.origin)) throw new Error('A staging site origin cannot be used for a production admin build.');
+  }
+  if (buildEnv !== 'production' && (env.YOMART_NO_STAGING_API !== undefined || env.YOMART_NO_STAGING_SITE !== undefined)) {
+    throw new Error('YOMART_NO_STAGING_API and YOMART_NO_STAGING_SITE are valid only for production builds.');
   }
   return Object.freeze({ buildEnv, apiOrigin: api.origin, siteOrigin: site.origin });
 }

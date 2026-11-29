@@ -162,6 +162,27 @@ test('production build keeps strict non-empty staging denylist and overlap prote
   assert.throws(() => resolveAdminBuildTarget({ ...production, VITE_API_BASE_URL: 'https://api.stage.yomart.test', YOMART_EXPECTED_API_ORIGIN: 'https://api.stage.yomart.test' }), /staging API origin cannot be used/);
 });
 
+test('production admin permits explicitly absent staging origins only with separate assertions', () => {
+  const production = {
+    YOMART_BUILD_ENV: 'production',
+    VITE_API_BASE_URL: 'https://yomart-api.onrender.com',
+    VITE_EXPECTED_SITE_ORIGIN: 'https://yomart-admin.onrender.com',
+    YOMART_EXPECTED_API_ORIGIN: 'https://yomart-api.onrender.com',
+    YOMART_NO_STAGING_API: 'true',
+    YOMART_NO_STAGING_SITE: 'true',
+  };
+  assert.equal(resolveAdminBuildTarget(production).apiOrigin, 'https://yomart-api.onrender.com');
+  assert.equal(resolveAdminBuildTarget({ ...production, YOMART_STAGING_API_ORIGINS: '', YOMART_STAGING_SITE_ORIGINS: '' }).siteOrigin, 'https://yomart-admin.onrender.com');
+  assert.throws(() => resolveAdminBuildTarget({ ...production, YOMART_NO_STAGING_API: undefined }), /YOMART_STAGING_API_ORIGINS is required/);
+  assert.throws(() => resolveAdminBuildTarget({ ...production, YOMART_NO_STAGING_SITE: undefined }), /YOMART_STAGING_SITE_ORIGINS is required/);
+  assert.throws(() => resolveAdminBuildTarget({ ...production, YOMART_STAGING_API_ORIGINS: 'https://api.stage.test' }), /cannot be combined/);
+  assert.throws(() => resolveAdminBuildTarget({ ...production, YOMART_STAGING_SITE_ORIGINS: 'https://admin.stage.test' }), /cannot be combined/);
+  assert.throws(() => resolveAdminBuildTarget({ ...production, YOMART_NO_STAGING_API: 'yes' }), /must be true or false/);
+  assert.throws(() => resolveAdminBuildTarget({ ...production, YOMART_STAGING_API_ORIGINS: 'https://api.prod.test/path', YOMART_NO_STAGING_API: 'false' }), /without credentials, path/);
+  assert.throws(() => resolveAdminBuildTarget({ ...production, YOMART_STAGING_API_ORIGINS: 'https://yomart-api.onrender.com', YOMART_NO_STAGING_API: 'false' }), /staging API origin cannot be used/);
+  assert.throws(() => resolveAdminBuildTarget({ ...staging, YOMART_NO_STAGING_SITE: 'true' }), /valid only for production/);
+});
+
 test('production admin rejects an explicitly listed staging API origin', () => {
   assert.throws(() => resolveAdminBuildTarget({
     YOMART_BUILD_ENV: 'production',
